@@ -48,12 +48,14 @@ public extension AsyncImageView {
     ) async throws {
         let request = try MediaImageRequest(asset: asset, targetSize: targetSize)
         prepareExplicitImageLoad(sourceIdentifier: asset.uniqueKey)
+        let isAnimationEnabled = self.isAnimationEnabled
         try await imageLoading.load({
             try await Self.loadImageRequest(
                 request,
                 using: loader,
                 levelOfIntegrity: levelOfIntegrity,
-                prefetchCount: prefetchCount
+                prefetchCount: prefetchCount,
+                isAnimationEnabled: isAnimationEnabled
             )
         }, onSuccess: { [weak self] content in
             self?.displayLoadedContent(content, cacheIdentifier: request.cacheIdentifier, notifyCompletion: false)

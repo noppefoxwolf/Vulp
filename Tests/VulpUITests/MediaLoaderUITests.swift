@@ -684,4 +684,50 @@ private func findAsyncImageView(in view: UIView) -> AsyncImageView? {
     #expect(await probe.loadCount == 1)
     #expect(await probe.completionCount == 1)
 }
+
+@Test @MainActor func uiKitImageViewLoadsFirstFrameWhenAnimationIsDisabled() async throws {
+    let probe = SequenceRequestRoutingProbe()
+    let loader = SequenceRequestRoutingImageLoader(probe: probe)
+    let asset = DataMediaAsset(data: AnimatedGIFFixture.data, uniqueKey: "uikit-animation-disabled-gif")
+    let completion = AsyncStream<Result<CGImage, any Error>>.makeStream()
+    var results = completion.stream.makeAsyncIterator()
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+    let view = AsyncImageView(frame: CGRect(x: 0, y: 0, width: 16, height: 16))
+    view.isAnimationEnabled = false
+    window.addSubview(view)
+    let delegate = ImageViewCompletionDelegate { result in
+        completion.continuation.yield(result)
+    }
+    view.delegate = delegate
+    defer { withExtendedLifetime(delegate) {} }
+
+    view.loadImage(
+        using: loader,
+        request: { _, _ in
+            try MediaImageRequest(asset: asset, targetSize: CGSize(width: 16, height: 16))
+        }
+    )
+    let firstResult = try #require(await results.next())
+    #expect(try firstResult.get().width == 16)
+    #expect(await probe.firstFrameRequestCount == 1)
+    #expect(await probe.indexedFrameRequestCount == 0)
+
+    view.isAnimationEnabled = true
+    let secondResult = try #require(await results.next())
+    #expect(try secondResult.get().width == 16)
+    #expect(await probe.indexedFrameRequestCount > 0)
+
+    let displayedBeforeDisable = view.image
+    view.isAnimationEnabled = false
+    #expect(view.image === displayedBeforeDisable)
+}
+
+@Test @MainActor func swiftUIAsyncImagePropagatesIsAnimationEnabled() {
+    let url = URL(string: "https://example.com/animation.gif")!
+    let disabledView = VulpUI.AsyncImage(url: url, isAnimationEnabled: false)
+    #expect(disabledView.isAnimationEnabled == false)
+
+    let defaultView = VulpUI.AsyncImage(url: url)
+    #expect(defaultView.isAnimationEnabled == true)
+}
 #endif

@@ -19,6 +19,7 @@ public struct AsyncImage: UIViewRepresentable {
     public var sizingMode: SizingMode
     public var levelOfIntegrity: Double
     public var prefetchCount: Int
+    public var isAnimationEnabled: Bool
     /// Change the asset ID to replace the placeholder while keeping the same image source.
     public var placeholder: ImagePlaceholder?
     public var onStart: (@MainActor @Sendable () -> Void)?
@@ -30,6 +31,7 @@ public struct AsyncImage: UIViewRepresentable {
         sizingMode: SizingMode = .viewBounds,
         levelOfIntegrity: Double = 1,
         prefetchCount: Int = 3,
+        isAnimationEnabled: Bool = true,
         placeholder: ImagePlaceholder? = nil,
         onStart: (@MainActor @Sendable () -> Void)? = nil,
         onCompletion: (@MainActor @Sendable (Result<CGImage, any Error>) -> Void)? = nil
@@ -41,6 +43,7 @@ public struct AsyncImage: UIViewRepresentable {
             sizingMode: sizingMode,
             levelOfIntegrity: levelOfIntegrity,
             prefetchCount: prefetchCount,
+            isAnimationEnabled: isAnimationEnabled,
             placeholder: placeholder,
             onStart: onStart,
             onCompletion: onCompletion
@@ -53,6 +56,7 @@ public struct AsyncImage: UIViewRepresentable {
         sizingMode: SizingMode = .viewBounds,
         levelOfIntegrity: Double = 1,
         prefetchCount: Int = 3,
+        isAnimationEnabled: Bool = true,
         placeholder: ImagePlaceholder? = nil,
         onStart: (@MainActor @Sendable () -> Void)? = nil,
         onCompletion: (@MainActor @Sendable (Result<CGImage, any Error>) -> Void)? = nil
@@ -62,6 +66,7 @@ public struct AsyncImage: UIViewRepresentable {
         self.sizingMode = sizingMode
         self.levelOfIntegrity = levelOfIntegrity
         self.prefetchCount = prefetchCount
+        self.isAnimationEnabled = isAnimationEnabled
         self.placeholder = placeholder
         self.onStart = onStart
         self.onCompletion = onCompletion
@@ -131,6 +136,7 @@ public struct AsyncImage: UIViewRepresentable {
         view.delegate = coordinator
         view.contentMode = UIView.ContentMode(contentMode)
         view.sizingMode = ImageViewSizingMode(sizingMode)
+        view.isAnimationEnabled = isAnimationEnabled
 
         let assetKey = asset.uniqueKey
         guard coordinator.assetKey != assetKey
