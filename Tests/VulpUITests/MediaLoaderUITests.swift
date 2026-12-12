@@ -121,7 +121,7 @@ private actor SequenceRequestRoutingProbe {
     }
 }
 
-private struct SequenceRequestRoutingImageLoader: MediaImageLoading {
+private struct SequenceRequestRoutingImageLoader: MediaImageSequenceLoading {
     let probe: SequenceRequestRoutingProbe
 
     @concurrent
@@ -729,5 +729,54 @@ private func findAsyncImageView(in view: UIView) -> AsyncImageView? {
 
     let defaultView = VulpUI.AsyncImage(url: url)
     #expect(defaultView.isAnimationEnabled == true)
+}
+
+@Test @MainActor func uiKitExplicitAsyncLoadRespectsIsAnimationEnabled() async throws {
+    let probe = SequenceRequestRoutingProbe()
+    let loader = SequenceRequestRoutingImageLoader(probe: probe)
+    let asset = DataMediaAsset(data: AnimatedGIFFixture.data, uniqueKey: "uikit-explicit-animation-disabled")
+    let view = AsyncImageView()
+    view.isAnimationEnabled = false
+
+    try await view.loadImage(
+        asset: asset,
+        using: loader,
+        targetSize: CGSize(width: 16, height: 16)
+    )
+
+    #expect(view.image != nil)
+    #expect(await probe.firstFrameRequestCount == 1)
+    #expect(await probe.indexedFrameRequestCount == 0)
+}
+
+@Test @MainActor func swiftUITimelineViewSkipsPrefetchWhenAnimationIsDisabled() async throws {
+    let probe = SequenceRequestRoutingProbe()
+    let loader = SequenceRequestRoutingImageLoader(probe: probe)
+    let asset = DataMediaAsset(data: AnimatedGIFFixture.data, uniqueKey: "swiftui-timeline-animation-disabled")
+    let completion = AsyncStream<Result<MediaImage, any Error>>.makeStream()
+    var results = completion.stream.makeAsyncIterator()
+
+    let hostingController = UIHostingController(
+        rootView: VulpUI.AsyncImageTimelineView(
+            asset: asset,
+            loader: loader,
+            targetSize: CGSize(width: 16, height: 16),
+            prefetchCount: 3,
+            isAnimationEnabled: false,
+            onCompletion: { completion.continuation.yield($0) },
+            content: { $0.resizable() }
+        ) {
+            ProgressView()
+        }
+    )
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+    hostingController.view.frame = window.bounds
+    window.addSubview(hostingController.view)
+    hostingController.view.setNeedsLayout()
+    hostingController.view.layoutIfNeeded()
+
+    let result = try #require(await results.next())
+    #expect(try result.get().width == 16)
+    #expect(await probe.indexedFrameRequestCount == 1)
 }
 #endif

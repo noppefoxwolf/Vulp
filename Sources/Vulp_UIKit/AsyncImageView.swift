@@ -13,6 +13,7 @@ public final class AsyncImageView: UIView {
     private var currentCacheIdentifier: String?
     private var loadedCacheIdentifier: String?
     private var currentSourceIdentifier: String?
+    private var confirmedStaticSourceIdentifier: String?
     private var lastRequestLayoutKey: RequestLayoutKey?
     private var playbackOptions: PlaybackOptions?
     /// Receives completion of view-managed loads. The caller retains the delegate.
@@ -31,10 +32,16 @@ public final class AsyncImageView: UIView {
     }
 
     /// Controls whether multi-frame image sequences animate automatically.
+    ///
+    /// Applies to view-managed loads; toggling from `false` to `true` reloads the active request
+    /// unless the current source is already known to be a static image.
     public var isAnimationEnabled: Bool = true {
         didSet {
             guard isAnimationEnabled != oldValue else { return }
             if isAnimationEnabled {
+                guard confirmedStaticSourceIdentifier == nil || confirmedStaticSourceIdentifier != currentSourceIdentifier else {
+                    return
+                }
                 currentCacheIdentifier = nil
                 loadedCacheIdentifier = nil
                 lastRequestLayoutKey = nil
@@ -177,6 +184,7 @@ public final class AsyncImageView: UIView {
         currentCacheIdentifier = nil
         loadedCacheIdentifier = nil
         currentSourceIdentifier = nil
+        confirmedStaticSourceIdentifier = nil
         lastRequestLayoutKey = nil
         playbackOptions = nil
         sequencePlayback.stop()
@@ -201,6 +209,7 @@ public final class AsyncImageView: UIView {
             setDisplayedImage(nil)
         }
         currentSourceIdentifier = sourceIdentifier
+        confirmedStaticSourceIdentifier = nil
         currentCacheIdentifier = nil
         loadedCacheIdentifier = nil
     }
@@ -244,6 +253,9 @@ public final class AsyncImageView: UIView {
         switch content {
         case .still(let image):
             loadedCacheIdentifier = cacheIdentifier
+            if isAnimationEnabled {
+                confirmedStaticSourceIdentifier = currentSourceIdentifier
+            }
             setDisplayedImage(image)
             if notifyCompletion {
                 delegate?.asyncImageView(self, didComplete: .success(image))

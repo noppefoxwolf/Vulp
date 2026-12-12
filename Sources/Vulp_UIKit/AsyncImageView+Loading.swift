@@ -38,7 +38,10 @@ public extension AsyncImageView {
         )
     }
 
-    /// Loads an image asset at an explicit pixel size and plays it when it contains multiple frames.
+    /// Loads an image asset at an explicit pixel size and plays it when it contains multiple frames
+    /// and ``isAnimationEnabled`` is `true`.
+    ///
+    /// Changing ``isAnimationEnabled`` after an explicit load completes does not automatically reload the asset.
     func loadImage<Loader: MediaImageLoading>(
         asset: any MediaAsset,
         using loader: Loader = MediaImageLoader.default,

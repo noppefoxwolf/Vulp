@@ -10,6 +10,7 @@ public struct AsyncImageTimelineView<Loader: MediaImageLoading, Content: View, P
     }
 
     private let taskIdentifier: String
+    private let sourceIdentifier: String?
     private let levelOfIntegrity: Double
     private let isAnimationEnabled: Bool
     private let loadImages: @MainActor @Sendable () async throws -> [MediaImage]
@@ -39,6 +40,7 @@ public struct AsyncImageTimelineView<Loader: MediaImageLoading, Content: View, P
         @ViewBuilder placeholder: () -> Placeholder
     ) {
         self.taskIdentifier = request.cacheIdentifier
+        self.sourceIdentifier = nil
         self.levelOfIntegrity = 1
         self.isAnimationEnabled = true
         self.sizingMode = .explicitPixels
@@ -66,6 +68,7 @@ public struct AsyncImageTimelineView<Loader: MediaImageLoading, Content: View, P
         @ViewBuilder placeholder: () -> Placeholder
     ) where Loader: MediaImageSequenceLoading {
         self.taskIdentifier = "\(asset.uniqueKey)|\(targetSize.width)x\(targetSize.height)|integrity:\(levelOfIntegrity)|animated:\(isAnimationEnabled)"
+        self.sourceIdentifier = asset.uniqueKey
         self.levelOfIntegrity = levelOfIntegrity
         self.isAnimationEnabled = isAnimationEnabled
         self.sizingMode = .explicitPixels
@@ -73,6 +76,7 @@ public struct AsyncImageTimelineView<Loader: MediaImageLoading, Content: View, P
         self.makeSizedSequence = nil
         self.content = content
         self.loadImages = { [] }
+        let effectivePrefetchCount = isAnimationEnabled ? prefetchCount : 0
         self.loadSequence = { [loader, asset] in
             let sequence = try await loader.loadSequence(from: asset)
             let playbackPlan = await sequence.playbackPlan(levelOfIntegrity: levelOfIntegrity)
@@ -81,7 +85,7 @@ public struct AsyncImageTimelineView<Loader: MediaImageLoading, Content: View, P
                     sequence: sequence,
                     using: loader,
                     targetSize: targetSize,
-                    prefetchCount: prefetchCount,
+                    prefetchCount: effectivePrefetchCount,
                     playbackFrameIndices: playbackPlan.frameIndices
                 ),
                 playbackPlan
@@ -101,6 +105,7 @@ public struct AsyncImageTimelineView<Loader: MediaImageLoading, Content: View, P
         @ViewBuilder placeholder: () -> Placeholder
     ) {
         self.taskIdentifier = "sized-image"
+        self.sourceIdentifier = nil
         self.levelOfIntegrity = 1
         self.isAnimationEnabled = true
         self.sizingMode = sizingMode
@@ -160,7 +165,7 @@ public struct AsyncImageTimelineView<Loader: MediaImageLoading, Content: View, P
                 imageContent(for: operation, taskIdentifier: "fixed")
             }
         } else {
-            imageContent(for: nil, taskIdentifier: taskIdentifier)
+            imageContent(for: nil, taskIdentifier: taskIdentifier, sourceIdentifier: sourceIdentifier)
         }
     }
 
@@ -506,6 +511,7 @@ public extension AsyncImageTimelineView where Loader == DefaultMediaImageLoader 
         let asset = RemoteMediaAsset(url: url)
         let loader = MediaImageLoader.default
         self.taskIdentifier = asset.uniqueKey
+        self.sourceIdentifier = asset.uniqueKey
         self.levelOfIntegrity = levelOfIntegrity
         self.isAnimationEnabled = isAnimationEnabled
         self.sizingMode = .viewBounds
@@ -513,6 +519,7 @@ public extension AsyncImageTimelineView where Loader == DefaultMediaImageLoader 
         self.loadSequence = nil
         self.loadImages = { [] }
         self.content = content
+        let effectivePrefetchCount = isAnimationEnabled ? prefetchCount : 0
         self.makeSizedSequence = { pointSize, scale in
             let pixelSize = CGSize(
                 width: (pointSize.width * scale).rounded(.up),
@@ -527,7 +534,7 @@ public extension AsyncImageTimelineView where Loader == DefaultMediaImageLoader 
                         sequence: sequence,
                         using: loader,
                         targetSize: pixelSize,
-                        prefetchCount: prefetchCount,
+                        prefetchCount: effectivePrefetchCount,
                         playbackFrameIndices: playbackPlan.frameIndices
                     ),
                     playbackPlan
