@@ -13,6 +13,7 @@ public final class AsyncImageView: UIView {
     private var currentCacheIdentifier: String?
     private var loadedCacheIdentifier: String?
     private var currentSourceIdentifier: String?
+    private var confirmedStaticSourceIdentifier: String?
     private var lastRequestLayoutKey: RequestLayoutKey?
     private var playbackOptions: PlaybackOptions?
     /// Receives completion of view-managed loads. The caller retains the delegate.
@@ -27,6 +28,27 @@ public final class AsyncImageView: UIView {
             invalidateIntrinsicContentSize()
             setNeedsLayout()
             updateImageIfNeeded()
+        }
+    }
+
+    /// Controls whether multi-frame image sequences animate automatically.
+    ///
+    /// Applies to view-managed loads; toggling from `false` to `true` reloads the active request
+    /// unless the current source is already known to be a static image.
+    public var isAnimationEnabled: Bool = true {
+        didSet {
+            guard isAnimationEnabled != oldValue else { return }
+            if isAnimationEnabled {
+                guard confirmedStaticSourceIdentifier == nil || confirmedStaticSourceIdentifier != currentSourceIdentifier else {
+                    return
+                }
+                currentCacheIdentifier = nil
+                loadedCacheIdentifier = nil
+                lastRequestLayoutKey = nil
+                updateImageIfNeeded()
+            } else {
+                sequencePlayback.stop()
+            }
         }
     }
 
@@ -66,9 +88,10 @@ public final class AsyncImageView: UIView {
         }
         playbackOptions = options
         lastRequestLayoutKey = nil
-        makeImageOperation = { targetSize, scale in
+        makeImageOperation = { [weak self] targetSize, scale in
             do {
                 let imageRequest = try request(targetSize, scale)
+                let isAnimationEnabled = self?.isAnimationEnabled ?? true
                 return ImageLoadingOperation(
                     cacheIdentifier: imageRequest.cacheIdentifier,
                     sourceIdentifier: imageRequest.asset.uniqueKey,
@@ -77,7 +100,8 @@ public final class AsyncImageView: UIView {
                             imageRequest,
                             using: loader,
                             levelOfIntegrity: levelOfIntegrity,
-                            prefetchCount: prefetchCount
+                            prefetchCount: prefetchCount,
+                            isAnimationEnabled: isAnimationEnabled
                         )
                     }
                 )
@@ -160,6 +184,7 @@ public final class AsyncImageView: UIView {
         currentCacheIdentifier = nil
         loadedCacheIdentifier = nil
         currentSourceIdentifier = nil
+        confirmedStaticSourceIdentifier = nil
         lastRequestLayoutKey = nil
         playbackOptions = nil
         sequencePlayback.stop()
@@ -184,6 +209,7 @@ public final class AsyncImageView: UIView {
             setDisplayedImage(nil)
         }
         currentSourceIdentifier = sourceIdentifier
+        confirmedStaticSourceIdentifier = nil
         currentCacheIdentifier = nil
         loadedCacheIdentifier = nil
     }
@@ -227,13 +253,23 @@ public final class AsyncImageView: UIView {
         switch content {
         case .still(let image):
             loadedCacheIdentifier = cacheIdentifier
+            if isAnimationEnabled {
+                confirmedStaticSourceIdentifier = currentSourceIdentifier
+            }
             setDisplayedImage(image)
             if notifyCompletion {
                 delegate?.asyncImageView(self, didComplete: .success(image))
             }
         case .sequence(let playback):
-            loadedCacheIdentifier = nil
-            sequencePlayback.play(playback, view: self)
+            if isAnimationEnabled {
+                loadedCacheIdentifier = nil
+                sequencePlayback.play(playback, view: self)
+            } else {
+                let cancelFrameLoading = playback.cancelFrameLoading
+                Task { await cancelFrameLoading() }
+                loadedCacheIdentifier = cacheIdentifier
+                setDisplayedImage(playback.firstFrame)
+            }
             if notifyCompletion {
                 delegate?.asyncImageView(self, didComplete: .success(playback.firstFrame))
             }
@@ -337,9 +373,11 @@ public final class AsyncImageView: UIView {
         _ request: Request,
         using loader: Loader,
         levelOfIntegrity: Double,
-        prefetchCount: Int
+        prefetchCount: Int,
+        isAnimationEnabled: Bool = true
     ) async throws -> ImageLoadingResult {
-        if case .firstFrame = request.decodingOptions,
+        if isAnimationEnabled,
+           case .firstFrame = request.decodingOptions,
            let playback = try await sequencePlaybackOperation(
                using: loader,
                asset: request.asset,

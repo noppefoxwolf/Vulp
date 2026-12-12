@@ -10,7 +10,9 @@ public struct AsyncImageTimelineView<Loader: MediaImageLoading, Content: View, P
     }
 
     private let taskIdentifier: String
+    private let sourceIdentifier: String?
     private let levelOfIntegrity: Double
+    private let isAnimationEnabled: Bool
     private let loadImages: @MainActor @Sendable () async throws -> [MediaImage]
     private let loadSequence: (@MainActor @Sendable () async throws -> (ImageSequenceFrameLoader<Loader>, ImageSequencePlaybackPlan))?
     private let makeSizedSequence: (@MainActor @Sendable (CGSize, CGFloat) -> (@MainActor @Sendable () async throws -> (ImageSequenceFrameLoader<Loader>, ImageSequencePlaybackPlan))?)?
@@ -38,7 +40,9 @@ public struct AsyncImageTimelineView<Loader: MediaImageLoading, Content: View, P
         @ViewBuilder placeholder: () -> Placeholder
     ) {
         self.taskIdentifier = request.cacheIdentifier
+        self.sourceIdentifier = nil
         self.levelOfIntegrity = 1
+        self.isAnimationEnabled = true
         self.sizingMode = .explicitPixels
         self.makeImageOperation = nil
         self.loadSequence = nil
@@ -58,17 +62,21 @@ public struct AsyncImageTimelineView<Loader: MediaImageLoading, Content: View, P
         targetSize: CGSize,
         levelOfIntegrity: Double = 1,
         prefetchCount: Int = 3,
+        isAnimationEnabled: Bool = true,
         onCompletion: (@MainActor @Sendable (Result<MediaImage, any Error>) -> Void)? = nil,
         @ViewBuilder content: @escaping (Image) -> Content,
         @ViewBuilder placeholder: () -> Placeholder
     ) where Loader: MediaImageSequenceLoading {
-        self.taskIdentifier = "\(asset.uniqueKey)|\(targetSize.width)x\(targetSize.height)|integrity:\(levelOfIntegrity)"
+        self.taskIdentifier = "\(asset.uniqueKey)|\(targetSize.width)x\(targetSize.height)|integrity:\(levelOfIntegrity)|animated:\(isAnimationEnabled)"
+        self.sourceIdentifier = asset.uniqueKey
         self.levelOfIntegrity = levelOfIntegrity
+        self.isAnimationEnabled = isAnimationEnabled
         self.sizingMode = .explicitPixels
         self.makeImageOperation = nil
         self.makeSizedSequence = nil
         self.content = content
         self.loadImages = { [] }
+        let effectivePrefetchCount = isAnimationEnabled ? prefetchCount : 0
         self.loadSequence = { [loader, asset] in
             let sequence = try await loader.loadSequence(from: asset)
             let playbackPlan = await sequence.playbackPlan(levelOfIntegrity: levelOfIntegrity)
@@ -77,7 +85,7 @@ public struct AsyncImageTimelineView<Loader: MediaImageLoading, Content: View, P
                     sequence: sequence,
                     using: loader,
                     targetSize: targetSize,
-                    prefetchCount: prefetchCount,
+                    prefetchCount: effectivePrefetchCount,
                     playbackFrameIndices: playbackPlan.frameIndices
                 ),
                 playbackPlan
@@ -97,7 +105,9 @@ public struct AsyncImageTimelineView<Loader: MediaImageLoading, Content: View, P
         @ViewBuilder placeholder: () -> Placeholder
     ) {
         self.taskIdentifier = "sized-image"
+        self.sourceIdentifier = nil
         self.levelOfIntegrity = 1
+        self.isAnimationEnabled = true
         self.sizingMode = sizingMode
         self.loadSequence = nil
         self.makeSizedSequence = nil
@@ -128,7 +138,7 @@ public struct AsyncImageTimelineView<Loader: MediaImageLoading, Content: View, P
                     let sequenceOperation = makeSizedSequence(measuredSize, displayScale)
                     imageContent(
                         for: nil,
-                        taskIdentifier: "\(taskIdentifier)|\(measuredSize.width)x\(measuredSize.height)@\(displayScale)",
+                        taskIdentifier: "\(taskIdentifier)|\(measuredSize.width)x\(measuredSize.height)@\(displayScale)|animated:\(isAnimationEnabled)",
                         sourceIdentifier: taskIdentifier,
                         sequenceOperation: sequenceOperation
                     )
@@ -155,7 +165,7 @@ public struct AsyncImageTimelineView<Loader: MediaImageLoading, Content: View, P
                 imageContent(for: operation, taskIdentifier: "fixed")
             }
         } else {
-            imageContent(for: nil, taskIdentifier: taskIdentifier)
+            imageContent(for: nil, taskIdentifier: taskIdentifier, sourceIdentifier: sourceIdentifier)
         }
     }
 
@@ -290,7 +300,7 @@ public struct AsyncImageTimelineView<Loader: MediaImageLoading, Content: View, P
                 }
                 let firstImage = try await frameLoader.frame(at: firstIndex)
                 try Task.checkCancellation()
-                guard playbackPlan.isAnimated else {
+                guard isAnimationEnabled, playbackPlan.isAnimated else {
                     image = firstImage
                     sequencePlayback = nil
                     onCompletion?(.success(firstImage))
@@ -338,6 +348,7 @@ public extension AsyncImageTimelineView where Content == Image {
         targetSize: CGSize,
         levelOfIntegrity: Double = 1,
         prefetchCount: Int = 3,
+        isAnimationEnabled: Bool = true,
         onCompletion: (@MainActor @Sendable (Result<MediaImage, any Error>) -> Void)? = nil,
         @ViewBuilder placeholder: () -> Placeholder
     ) where Loader: MediaImageSequenceLoading {
@@ -347,6 +358,7 @@ public extension AsyncImageTimelineView where Content == Image {
             targetSize: targetSize,
             levelOfIntegrity: levelOfIntegrity,
             prefetchCount: prefetchCount,
+            isAnimationEnabled: isAnimationEnabled,
             onCompletion: onCompletion,
             content: { $0 },
             placeholder: placeholder
@@ -491,6 +503,7 @@ public extension AsyncImageTimelineView where Loader == DefaultMediaImageLoader 
         url: URL,
         levelOfIntegrity: Double = 1,
         prefetchCount: Int = 3,
+        isAnimationEnabled: Bool = true,
         onCompletion: (@MainActor @Sendable (Result<MediaImage, any Error>) -> Void)? = nil,
         @ViewBuilder content: @escaping (Image) -> Content,
         @ViewBuilder placeholder: () -> Placeholder
@@ -498,12 +511,15 @@ public extension AsyncImageTimelineView where Loader == DefaultMediaImageLoader 
         let asset = RemoteMediaAsset(url: url)
         let loader = MediaImageLoader.default
         self.taskIdentifier = asset.uniqueKey
+        self.sourceIdentifier = asset.uniqueKey
         self.levelOfIntegrity = levelOfIntegrity
+        self.isAnimationEnabled = isAnimationEnabled
         self.sizingMode = .viewBounds
         self.makeImageOperation = nil
         self.loadSequence = nil
         self.loadImages = { [] }
         self.content = content
+        let effectivePrefetchCount = isAnimationEnabled ? prefetchCount : 0
         self.makeSizedSequence = { pointSize, scale in
             let pixelSize = CGSize(
                 width: (pointSize.width * scale).rounded(.up),
@@ -518,7 +534,7 @@ public extension AsyncImageTimelineView where Loader == DefaultMediaImageLoader 
                         sequence: sequence,
                         using: loader,
                         targetSize: pixelSize,
-                        prefetchCount: prefetchCount,
+                        prefetchCount: effectivePrefetchCount,
                         playbackFrameIndices: playbackPlan.frameIndices
                     ),
                     playbackPlan
@@ -535,6 +551,7 @@ public extension AsyncImageTimelineView where Loader == DefaultMediaImageLoader,
         url: URL,
         levelOfIntegrity: Double = 1,
         prefetchCount: Int = 3,
+        isAnimationEnabled: Bool = true,
         onCompletion: (@MainActor @Sendable (Result<MediaImage, any Error>) -> Void)? = nil,
         @ViewBuilder placeholder: () -> Placeholder
     ) {
@@ -542,6 +559,7 @@ public extension AsyncImageTimelineView where Loader == DefaultMediaImageLoader,
             url: url,
             levelOfIntegrity: levelOfIntegrity,
             prefetchCount: prefetchCount,
+            isAnimationEnabled: isAnimationEnabled,
             onCompletion: onCompletion,
             content: { $0 },
             placeholder: placeholder
@@ -554,12 +572,14 @@ public extension AsyncImageTimelineView where Loader == DefaultMediaImageLoader,
         url: URL,
         levelOfIntegrity: Double = 1,
         prefetchCount: Int = 3,
+        isAnimationEnabled: Bool = true,
         onCompletion: (@MainActor @Sendable (Result<MediaImage, any Error>) -> Void)? = nil
     ) {
         self.init(
             url: url,
             levelOfIntegrity: levelOfIntegrity,
             prefetchCount: prefetchCount,
+            isAnimationEnabled: isAnimationEnabled,
             onCompletion: onCompletion,
             content: { $0 },
             placeholder: { ProgressView() }
