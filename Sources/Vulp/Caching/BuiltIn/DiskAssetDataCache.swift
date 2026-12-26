@@ -6,6 +6,7 @@ public actor DiskAssetDataCache: AssetDataCache {
     private let directory: URL
     private let maxSizeBytes: Int
     private let maxAge: TimeInterval
+    private let writingOptions: Data.WritingOptions
     private let agePruneInterval: TimeInterval = 60
     // Mutations await filesystem I/O, so a separate gate protects the byte-count bookkeeping.
     private let writeGate = DiskAssetDataCacheWriteGate()
@@ -21,6 +22,7 @@ public actor DiskAssetDataCache: AssetDataCache {
         directory: URL? = nil,
         maxSizeBytes: Int = 100 * 1024 * 1024,
         maxAge: TimeInterval = 7 * 24 * 60 * 60,
+        writingOptions: Data.WritingOptions = [.atomic],
         fileManager: FileManager = .default
     ) {
         self.directory = directory ?? fileManager.urls(for: .cachesDirectory, in: .userDomainMask)
@@ -28,6 +30,7 @@ public actor DiskAssetDataCache: AssetDataCache {
             ?? fileManager.temporaryDirectory.appendingPathComponent("Vulp/Originals", isDirectory: true)
         self.maxSizeBytes = max(0, maxSizeBytes)
         self.maxAge = max(0, maxAge)
+        self.writingOptions = writingOptions.union(.atomic)
     }
 
     public func fileURL(forKey key: String) async -> URL? {
@@ -65,7 +68,7 @@ public actor DiskAssetDataCache: AssetDataCache {
                 }
             }
 
-            let result = await writeCachedAssetData(data, to: destination)
+            let result = await writeCachedAssetData(data, to: destination, options: writingOptions)
 
             if result.succeeded {
                 if let currentSizeBytes {
@@ -149,11 +152,15 @@ private actor DiskAssetDataCacheWriteGate {
 
 private extension DiskAssetDataCache {
     @concurrent
-    func writeCachedAssetData(_ data: Data, to destination: URL) async -> (succeeded: Bool, previousSize: Int) {
+    func writeCachedAssetData(
+        _ data: Data,
+        to destination: URL,
+        options: Data.WritingOptions
+    ) async -> (succeeded: Bool, previousSize: Int) {
         let fileManager = FileManager.default
         do {
             let previousSize = (try? fileManager.attributesOfItem(atPath: destination.path)[.size] as? Int) ?? 0
-            try data.write(to: destination, options: .atomic)
+            try data.write(to: destination, options: options)
             return (true, previousSize)
         } catch {
             return (false, 0)

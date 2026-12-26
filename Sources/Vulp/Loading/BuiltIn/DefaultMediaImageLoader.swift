@@ -196,7 +196,7 @@ public struct DefaultMediaImageLoader: MediaImageSequenceLoading {
 
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("Vulp-\(UUID().uuidString)", isDirectory: false)
-        try data.write(to: url, options: .atomic)
+        try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         return (url, true)
     }
 
