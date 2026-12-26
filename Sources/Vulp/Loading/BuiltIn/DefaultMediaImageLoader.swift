@@ -203,7 +203,7 @@ public struct DefaultMediaImageLoader: MediaImageSequenceLoading {
     private func shouldRetry(after error: Error) -> Bool {
         if let downloadError = error as? AssetDownloadError {
             switch downloadError {
-            case .unsupportedAsset, .exceedsMaximumSize:
+            case .unsupportedAsset, .unsupportedURLScheme, .exceedsMaximumSize:
                 return false
             case .unacceptableStatusCode(let statusCode):
                 return statusCode == 408 || statusCode == 425 || statusCode == 429 || (500..<600).contains(statusCode)
