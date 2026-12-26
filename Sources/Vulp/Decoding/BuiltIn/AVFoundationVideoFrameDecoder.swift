@@ -4,7 +4,11 @@ import Foundation
 import AVFoundation
 /// Generates a thumbnail from a local source file managed by the asset data cache.
 public struct AVFoundationVideoFrameDecoder: MediaImageDecoding {
-    public init() {}
+    private let defaultMaximumPixelDimension: Int
+
+    public init(defaultMaximumPixelDimension: Int = 8192) {
+        self.defaultMaximumPixelDimension = max(1, defaultMaximumPixelDimension)
+    }
 
     @concurrent
     public func canDecode(url: URL) async -> Bool {
@@ -38,9 +42,8 @@ public struct AVFoundationVideoFrameDecoder: MediaImageDecoding {
         }
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
-        if let maximumPixelDimension, maximumPixelDimension > 0 {
-            generator.maximumSize = CGSize(width: maximumPixelDimension, height: maximumPixelDimension)
-        }
+        let effectiveMaxDimension = (maximumPixelDimension.flatMap { $0 > 0 ? $0 : nil }) ?? defaultMaximumPixelDimension
+        generator.maximumSize = CGSize(width: effectiveMaxDimension, height: effectiveMaxDimension)
         let (cgImage, _) = try await generator.image(at: .zero)
 
         return cgImage
