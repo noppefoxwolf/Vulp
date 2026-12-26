@@ -2,7 +2,11 @@ import Foundation
 import ImageIO
 
 public struct ImageIOImageDecoder: MediaImageDecoding {
-    public init() {}
+    private let maximumFrameCount: Int
+
+    public init(maximumFrameCount: Int = 1000) {
+        self.maximumFrameCount = max(1, maximumFrameCount)
+    }
 
     @concurrent
     public func canDecode(url: URL) async -> Bool {
@@ -82,8 +86,12 @@ public struct ImageIOImageDecoder: MediaImageDecoding {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
             throw ImageDecodingError.invalidData
         }
+        let count = CGImageSourceGetCount(source)
+        guard count <= maximumFrameCount else {
+            throw ImageDecodingError.exceedsMaximumFrameCount(limit: maximumFrameCount)
+        }
 
-        return (0..<CGImageSourceGetCount(source)).map { index in
+        return (0..<count).map { index in
             guard let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [String: Any] else {
                 return 0.1
             }

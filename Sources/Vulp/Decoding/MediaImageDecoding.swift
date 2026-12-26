@@ -52,6 +52,7 @@ public enum ImageDecodingOptions: Hashable, Sendable {
 public enum ImageDecodingError: Error, Equatable {
     case invalidData
     case frameSelectionUnsupported(Int)
+    case exceedsMaximumFrameCount(limit: Int)
 }
 
 public enum MediaImageDecodingError: Error, Equatable {
