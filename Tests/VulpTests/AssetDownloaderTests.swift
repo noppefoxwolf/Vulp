@@ -95,3 +95,42 @@ private struct OpaqueDataAsset: MediaAsset {
         Issue.record("Unexpected error: \(error)")
     }
 }
+
+@Test func defaultAssetDataDownloaderRejectsDisallowedURLScheme() async {
+    let url = URL(string: "file:///etc/passwd")!
+    let downloader = DefaultAssetDataDownloader(session: makeStubbedURLSession())
+
+    do {
+        _ = try await downloader.download(from: url)
+        Issue.record("Expected non-HTTP URL scheme to be rejected")
+    } catch let error as AssetDownloadError {
+        #expect(error == .unsupportedURLScheme("file"))
+    } catch {
+        Issue.record("Unexpected error: \(error)")
+    }
+}
+
+@Test func fileMediaAssetRejectsNonFileURLAndOversizedFile() async throws {
+    let remoteURL = URL(string: "https://example.com/image.png")!
+    let remoteFileAsset = FileMediaAsset(url: remoteURL)
+    do {
+        _ = try await remoteFileAsset.loadData(using: DefaultAssetDataDownloader())
+        Issue.record("Expected non-file URL to be rejected")
+    } catch let error as AssetDownloadError {
+        #expect(error == .unsupportedURLScheme("https"))
+    } catch {
+        Issue.record("Unexpected error: \(error)")
+    }
+
+    let tempURL = try TestImageData.fileURL(for: Data(repeating: 0xAA, count: 64))
+    defer { try? FileManager.default.removeItem(at: tempURL) }
+    let oversizedAsset = FileMediaAsset(url: tempURL, maximumFileSize: 16)
+    do {
+        _ = try await oversizedAsset.loadData(using: DefaultAssetDataDownloader())
+        Issue.record("Expected oversized local file to be rejected")
+    } catch let error as AssetDownloadError {
+        #expect(error == .exceedsMaximumSize(limit: 16))
+    } catch {
+        Issue.record("Unexpected error: \(error)")
+    }
+}
