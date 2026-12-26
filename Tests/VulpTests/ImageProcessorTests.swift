@@ -58,6 +58,30 @@ import Testing
     #expect(result === source)
 }
 
+@Test func resizeProcessorReturnsSourceForNonFiniteOrOverflowingTargetSize() async throws {
+    let source = try await TestImageData.image()
+    let asset = DataMediaAsset(data: TestImageData.png, uniqueKey: "non-finite")
+    let invalidSizes: [CGSize] = [
+        CGSize(width: CGFloat.infinity, height: 10),
+        CGSize(width: 10, height: CGFloat.nan),
+        CGSize(width: CGFloat(Int.max), height: 10),
+        CGSize(width: -10, height: 10),
+    ]
+
+    for size in invalidSizes {
+        let request = UnvalidatedSizeRequest(asset: asset, targetSize: size)
+        let result = try await ResizeImageProcessor().process(source, for: request)
+        #expect(result === source)
+    }
+}
+
+private struct UnvalidatedSizeRequest: MediaImageRequestProtocol {
+    let asset: any MediaAsset
+    let targetSize: CGSize
+    let decodingOptions: ImageDecodingOptions = .firstFrame
+    var cacheIdentifier: String { asset.uniqueKey }
+}
+
 private actor ProcessorCallRecorder {
     private(set) var calls: [String] = []
 
