@@ -41,3 +41,21 @@ import Testing
         Issue.record("Unexpected error: \(error)")
     }
 }
+
+@Test func imageDecoderRejectsSequencesExceedingMaximumFrameCount() async throws {
+    let fixtureURL = try #require(
+        Bundle.module.url(forResource: "two-frame", withExtension: "apng", subdirectory: "Fixtures")
+            ?? Bundle.module.url(forResource: "two-frame", withExtension: "apng")
+    )
+    let data = try Data(contentsOf: fixtureURL)
+    let decoder = ImageIOImageDecoder(maximumFrameCount: 1)
+
+    do {
+        _ = try await decoder.frameDurations(in: data)
+        Issue.record("Expected sequence exceeding maximumFrameCount to fail")
+    } catch let error as ImageDecodingError {
+        #expect(error == .exceedsMaximumFrameCount(limit: 1))
+    } catch {
+        Issue.record("Unexpected error: \(error)")
+    }
+}
