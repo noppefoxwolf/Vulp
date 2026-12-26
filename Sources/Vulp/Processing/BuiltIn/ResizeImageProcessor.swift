@@ -9,9 +9,14 @@ public struct ResizeImageProcessor: ImageProcessor {
         _ image: MediaImage,
         for request: Request
     ) async throws -> MediaImage {
-        let width = Int(request.targetSize.width.rounded())
-        let height = Int(request.targetSize.height.rounded())
-        guard width > 0, height > 0 else { return image }
+        let rawWidth = request.targetSize.width.rounded()
+        let rawHeight = request.targetSize.height.rounded()
+        guard rawWidth.isFinite, rawHeight.isFinite,
+              rawWidth > 0, rawHeight > 0,
+              rawWidth < CGFloat(Int.max), rawHeight < CGFloat(Int.max)
+        else { return image }
+        let width = Int(rawWidth)
+        let height = Int(rawHeight)
         let source = image
 
         // Downsample into the requested bounds without changing the source aspect ratio.
