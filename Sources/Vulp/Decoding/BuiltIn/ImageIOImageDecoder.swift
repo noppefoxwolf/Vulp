@@ -2,9 +2,14 @@ import Foundation
 import ImageIO
 
 public struct ImageIOImageDecoder: MediaImageDecoding {
+    private let defaultMaximumPixelDimension: Int
     private let maximumFrameCount: Int
 
-    public init(maximumFrameCount: Int = 1000) {
+    public init(
+        defaultMaximumPixelDimension: Int = 8192,
+        maximumFrameCount: Int = 1000
+    ) {
+        self.defaultMaximumPixelDimension = max(1, defaultMaximumPixelDimension)
         self.maximumFrameCount = max(1, maximumFrameCount)
     }
 
@@ -59,10 +64,11 @@ public struct ImageIOImageDecoder: MediaImageDecoding {
             let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any]
             let width = (properties?[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue ?? 1
             let height = (properties?[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue ?? 1
+            let maxPixelSize = min(max(1, max(width, height)), defaultMaximumPixelDimension)
             let options: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: max(width, height),
+                kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
             ]
             cgImage = CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary)
         }

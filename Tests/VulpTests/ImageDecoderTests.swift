@@ -1,4 +1,7 @@
+import CoreGraphics
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 import Vulp
 import Testing
 
@@ -58,4 +61,45 @@ import Testing
     } catch {
         Issue.record("Unexpected error: \(error)")
     }
+}
+
+@Test func imageDecoderCapsUnboundedDecodeToDefaultMaximumPixelDimension() async throws {
+    let pngData = try makePNGData(width: 8, height: 4)
+    let url = try TestImageData.fileURL(for: pngData)
+    defer { try? FileManager.default.removeItem(at: url) }
+
+    let decoder = ImageIOImageDecoder(defaultMaximumPixelDimension: 4)
+    let image = try await decoder.decode(
+        from: url,
+        options: .firstFrame,
+        maximumPixelDimension: nil
+    )
+
+    #expect(max(image.width, image.height) <= 4)
+    #expect(image.width == 4)
+    #expect(image.height == 2)
+}
+
+private func makePNGData(width: Int, height: Int) throws -> Data {
+    let colorSpace = CGColorSpaceCreateDeviceRGB()
+    let context = try #require(CGContext(
+        data: nil,
+        width: width,
+        height: height,
+        bitsPerComponent: 8,
+        bytesPerRow: 0,
+        space: colorSpace,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    ))
+    let cgImage = try #require(context.makeImage())
+    let data = NSMutableData()
+    let destination = try #require(CGImageDestinationCreateWithData(
+        data,
+        UTType.png.identifier as CFString,
+        1,
+        nil
+    ))
+    CGImageDestinationAddImage(destination, cgImage, nil)
+    #expect(CGImageDestinationFinalize(destination))
+    return data as Data
 }
