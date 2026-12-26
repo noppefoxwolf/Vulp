@@ -1,5 +1,5 @@
 import Foundation
-import Vulp
+@testable import Vulp
 import Testing
 
 @Test func diskAssetDataCachePersistsDataAcrossInstances() async throws {
@@ -66,4 +66,25 @@ import Testing
 
     #expect(insertedURL?.isFileURL == true)
     #expect(try insertedURL.map { try Data(contentsOf: $0) } == data)
+}
+
+@Test func assetDataResultCacheEvictsOldestFailuresAndExpiresByTTL() async {
+    let directory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("VulpTests-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let cache = AssetDataResultCache(
+        dataCache: DiskAssetDataCache(directory: directory),
+        maxFailureCount: 2,
+        failureMaxAge: 60
+    )
+    let start = Date(timeIntervalSince1970: 1_000)
+
+    await cache.insertFailure(AssetDownloadError.invalidResponse, forKey: "k1", now: start)
+    await cache.insertFailure(AssetDownloadError.invalidResponse, forKey: "k2", now: start.addingTimeInterval(1))
+    await cache.insertFailure(AssetDownloadError.invalidResponse, forKey: "k3", now: start.addingTimeInterval(2))
+
+    #expect(await cache.failure(forKey: "k1", now: start.addingTimeInterval(3)) == nil)
+    #expect(await cache.failure(forKey: "k2", now: start.addingTimeInterval(3)) != nil)
+    #expect(await cache.failure(forKey: "k3", now: start.addingTimeInterval(3)) != nil)
+    #expect(await cache.failure(forKey: "k2", now: start.addingTimeInterval(62)) == nil)
 }
