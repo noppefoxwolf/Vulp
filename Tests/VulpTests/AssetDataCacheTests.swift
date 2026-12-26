@@ -51,3 +51,19 @@ import Testing
     #expect(await firstDownloader.callCount == 1)
     #expect(await secondDownloader.callCount == 0)
 }
+
+@Test func diskAssetDataCacheSupportsCustomFileProtectionWritingOptions() async throws {
+    let directory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("VulpTests-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let data = TestImageData.png
+
+    let cache = DiskAssetDataCache(
+        directory: directory,
+        writingOptions: [.completeFileProtectionUntilFirstUserAuthentication]
+    )
+    let insertedURL = await cache.insert(data, forKey: "https://example.com/protected.png")
+
+    #expect(insertedURL?.isFileURL == true)
+    #expect(try insertedURL.map { try Data(contentsOf: $0) } == data)
+}
