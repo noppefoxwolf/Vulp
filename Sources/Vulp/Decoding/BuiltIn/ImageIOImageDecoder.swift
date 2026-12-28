@@ -51,28 +51,20 @@ public struct ImageIOImageDecoder: MediaImageDecoding {
             index = frameIndex
         }
 
-        let cgImage: CGImage?
+        let maxPixelSize: Int
         if let maximumPixelDimension, maximumPixelDimension > 0 {
-            // ImageIO creates a reduced-resolution frame directly, avoiding a full-size decoded bitmap.
-            let thumbnailOptions: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: maximumPixelDimension,
-            ]
-            cgImage = CGImageSourceCreateThumbnailAtIndex(source, index, thumbnailOptions as CFDictionary)
+            maxPixelSize = maximumPixelDimension
         } else {
             let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any]
             let width = (properties?[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue ?? 1
             let height = (properties?[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue ?? 1
-            let maxPixelSize = min(max(1, max(width, height)), defaultMaximumPixelDimension)
-            let options: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
-            ]
-            cgImage = CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary)
+            maxPixelSize = min(max(1, max(width, height)), defaultMaximumPixelDimension)
         }
-        guard let cgImage else {
+        guard let cgImage = ImageIOThumbnailWorkaround.createThumbnail(
+            from: source,
+            at: index,
+            maxPixelSize: maxPixelSize
+        ) else {
             throw ImageDecodingError.invalidData
         }
 
